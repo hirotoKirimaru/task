@@ -1,8 +1,8 @@
 {
   "expo": {
-    "name": "expo-temp",
-    "slug": "expo-temp",
-    "version": "1.0.0",
+    "name": "FridgeSnap",
+    "slug": "fridge-snap",
+    "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -13,7 +13,11 @@
       "backgroundColor": "#ffffff"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "冷蔵庫の写真を撮影して食材を認識するためにカメラを使用します。",
+        "NSPhotoLibraryUsageDescription": "冷蔵庫の写真を選択するためにフォトライブラリにアクセスします。"
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -21,10 +25,22 @@
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "permissions": [
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "冷蔵庫の写真を撮影して食材を認識するためにカメラを使用します。",
+          "photosPermission": "冷蔵庫の写真を選択するためにフォトライブラリにアクセスします。"
+        }
+      ]
+    ]
   }
 }

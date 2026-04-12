@@ -1,0 +1,448 @@
+openapi: 3.1.0
+info:
+  title: FridgeSnap API
+  description: |
+    冷蔵庫の写真から食材を認識し、在庫管理とレシピ提案を行うアプリのAPI仕様。
+
+    ## アーキテクチャ
+    - フロントエンド: Expo (React Native) から直接APIを呼び出す
+    - AI: Google Gemini Flash API（画像認識 + レシピ提案）
+    - DB/Auth: Supabase (PostgreSQL + Auth)
+    - バックエンド: なし（Supabase Edge Functions をAPIキー中継に利用可能）
+  version: 0.1.0
+  license:
+    name: MIT
+
+servers:
+  - url: https://{supabase_project}.supabase.co
+    description: Supabase API
+    variables:
+      supabase_project:
+        default: your-project-ref
+  - url: https://{supabase_project}.supabase.co/functions/v1
+    description: Supabase Edge Functions (optional API proxy)
+    variables:
+      supabase_project:
+        default: your-project-ref
+
+paths:
+  # ── Supabase Edge Functions (APIキー中継) ──────────────────────
+  /functions/v1/analyze-fridge:
+    post:
+      operationId: analyzeFridgePhoto
+      summary: 冷蔵庫の写真を解析して食材リストを取得
+      description: |
+        冷蔵庫の写真をBase64で送信し、Gemini Flash APIで食材を認識する。
+        Edge Function内でAPIキーを安全に管理する。
+      tags: [AI]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyzeFridgeRequest"
+      responses:
+        "200":
+          description: 食材リストの返却
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyzeFridgeResponse"
+        "400":
+          description: 画像データが不正
+        "500":
+          description: Gemini API エラー
+
+  /functions/v1/suggest-recipes:
+    post:
+      operationId: suggestRecipes
+      summary: 在庫食材からレシピを提案
+      description: |
+        現在の在庫リストを送信し、Gemini Flash APIでレシピを提案する。
+      tags: [AI]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SuggestRecipesRequest"
+      responses:
+        "200":
+          description: レシピ提案の返却
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuggestRecipesResponse"
+        "400":
+          description: リクエストが不正
+        "500":
+          description: Gemini API エラー
+
+  # ── Supabase REST API (自動生成) ───────────────────────────────
+  /rest/v1/food_items:
+    get:
+      operationId: listFoodItems
+      summary: 食材一覧を取得
+      tags: [Inventory]
+      parameters:
+        - name: select
+          in: query
+          schema:
+            type: string
+            default: "*"
+        - name: order
+          in: query
+          schema:
+            type: string
+            example: created_at.desc
+      responses:
+        "200":
+          description: 食材一覧
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FoodItem"
+      security:
+        - bearerAuth: []
+
+    post:
+      operationId: createFoodItems
+      summary: 食材を登録（一括）
+      tags: [Inventory]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: "#/components/schemas/FoodItemCreate"
+      responses:
+        "201":
+          description: 登録成功
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FoodItem"
+      security:
+        - bearerAuth: []
+
+    patch:
+      operationId: updateFoodItem
+      summary: 食材情報を更新
+      tags: [Inventory]
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: "eq.{uuid} 形式で指定"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FoodItemUpdate"
+      responses:
+        "200":
+          description: 更新成功
+      security:
+        - bearerAuth: []
+
+    delete:
+      operationId: deleteFoodItem
+      summary: 食材を削除
+      tags: [Inventory]
+      parameters:
+        - name: id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: "eq.{uuid} 形式で指定"
+      responses:
+        "204":
+          description: 削除成功
+      security:
+        - bearerAuth: []
+
+  /rest/v1/scan_history:
+    get:
+      operationId: listScanHistory
+      summary: スキャン履歴を取得
+      tags: [History]
+      responses:
+        "200":
+          description: スキャン履歴一覧
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ScanHistory"
+      security:
+        - bearerAuth: []
+
+    post:
+      operationId: createScanHistory
+      summary: スキャン履歴を登録
+      tags: [History]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScanHistoryCreate"
+      responses:
+        "201":
+          description: 登録成功
+      security:
+        - bearerAuth: []
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Supabase JWT token
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: apikey
+      description: Supabase anon key
+
+  schemas:
+    # ── AI リクエスト/レスポンス ──────────────────────────────────
+    AnalyzeFridgeRequest:
+      type: object
+      required: [image_base64]
+      properties:
+        image_base64:
+          type: string
+          description: 冷蔵庫の写真（Base64エンコード）
+        mime_type:
+          type: string
+          enum: [image/jpeg, image/png, image/webp]
+          default: image/jpeg
+
+    AnalyzeFridgeResponse:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/DetectedFoodItem"
+        raw_response:
+          type: string
+          description: Gemini APIの生レスポンス（デバッグ用）
+
+    DetectedFoodItem:
+      type: object
+      properties:
+        name:
+          type: string
+          example: 卵
+        quantity:
+          type: number
+          example: 6
+        unit:
+          type: string
+          example: 個
+        category:
+          type: string
+          enum: [vegetable, fruit, meat, fish, dairy, seasoning, drink, other]
+          example: dairy
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+          example: 0.95
+          description: 認識の信頼度
+
+    SuggestRecipesRequest:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              quantity:
+                type: number
+              unit:
+                type: string
+        preferences:
+          type: object
+          properties:
+            cuisine:
+              type: string
+              description: 料理ジャンル（和食、洋食、中華など）
+            max_cooking_time:
+              type: integer
+              description: 最大調理時間（分）
+            servings:
+              type: integer
+              description: 人数
+              default: 2
+
+    SuggestRecipesResponse:
+      type: object
+      properties:
+        recipes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Recipe"
+
+    Recipe:
+      type: object
+      properties:
+        title:
+          type: string
+          example: 豚バラとキャベツの味噌炒め
+        description:
+          type: string
+          example: 冷蔵庫の残り物で簡単に作れる一品
+        cooking_time_minutes:
+          type: integer
+          example: 15
+        servings:
+          type: integer
+          example: 2
+        ingredients:
+          type: array
+          items:
+            type: object
+            properties:
+              name:
+                type: string
+              amount:
+                type: string
+              from_inventory:
+                type: boolean
+                description: 在庫にある食材かどうか
+        steps:
+          type: array
+          items:
+            type: string
+          example:
+            - 豚バラを一口大に切る
+            - キャベツをざく切りにする
+            - フライパンで豚バラを炒める
+            - キャベツを加えて味噌だれで炒める
+
+    # ── DB モデル ─────────────────────────────────────────────────
+    FoodItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: 卵
+        quantity:
+          type: number
+          example: 6
+        unit:
+          type: string
+          example: 個
+        category:
+          type: string
+          enum: [vegetable, fruit, meat, fish, dairy, seasoning, drink, other]
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
+          description: 賞味期限（わかる場合）
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    FoodItemCreate:
+      type: object
+      required: [name, quantity, unit, category]
+      properties:
+        name:
+          type: string
+        quantity:
+          type: number
+        unit:
+          type: string
+        category:
+          type: string
+          enum: [vegetable, fruit, meat, fish, dairy, seasoning, drink, other]
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
+
+    FoodItemUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        quantity:
+          type: number
+        unit:
+          type: string
+        category:
+          type: string
+        expiry_date:
+          type: string
+          format: date
+          nullable: true
+
+    ScanHistory:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        user_id:
+          type: string
+          format: uuid
+        image_url:
+          type: string
+          description: Supabase Storage上の画像URL
+        detected_items:
+          type: array
+          items:
+            $ref: "#/components/schemas/DetectedFoodItem"
+        scanned_at:
+          type: string
+          format: date-time
+
+    ScanHistoryCreate:
+      type: object
+      required: [detected_items]
+      properties:
+        image_url:
+          type: string
+        detected_items:
+          type: array
+          items:
+            $ref: "#/components/schemas/DetectedFoodItem"
+
+tags:
+  - name: AI
+    description: Gemini Flash API を利用した画像認識・レシピ提案
+  - name: Inventory
+    description: 食材在庫の CRUD 操作
+  - name: History
+    description: スキャン履歴
