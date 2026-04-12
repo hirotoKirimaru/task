@@ -1,12 +1,15 @@
 {
-  "name": "task",
-  "version": "1.0.0",
+  "name": "fridge-snap",
+  "version": "0.1.0",
   "main": "index.ts",
+  "packageManager": "pnpm@10.33.0",
   "scripts": {
-    "start": "expo start",
-    "android": "expo start --android",
-    "ios": "expo start --ios",
-    "web": "expo start --web"
+    "start": "bunx expo start",
+    "android": "bunx expo start --android",
+    "ios": "bunx expo start --ios",
+    "web": "bunx expo start --web",
+    "typecheck": "bun run tsc --noEmit",
+    "postinstall": "bunx expo install --check"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.1.1",
@@ -25,5 +28,14 @@
     "@types/react": "~19.1.0",
     "typescript": "~5.9.2"
   },
-  "private": true
+  "private": true,
+  "pnpm": {
+    "onlyBuiltDependencies": [],
+    "peerDependencyRules": {
+      "allowAny": [
+        "react",
+        "react-native"
+      ]
+    }
+  }
 }

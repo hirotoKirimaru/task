@@ -32,6 +32,14 @@ npm-debug.*
 yarn-debug.*
 yarn-error.*
 
+# npm (使わない)
+package-lock.json
+yarn.lock
+
+# env
+.env
+.env.local
+
 # macOS
 .DS_Store
 *.pem
